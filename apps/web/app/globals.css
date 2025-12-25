@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 255 255 255;
+  --foreground: 15 23 42;
+  --muted: 241 245 249;
+  --muted-foreground: 100 116 139;
+  --border: 226 232 240;
+}
+
+* {
+  border-color: rgb(var(--border));
+}
+
+body {
+  min-height: 100vh;
+  color: rgb(var(--foreground));
+  background: radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.9), transparent 40%),
+    radial-gradient(circle at 80% 0%, rgba(226, 232, 240, 0.6), transparent 32%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(248, 250, 252, 0.9));
+}
+
+@layer base {
+  * {
+    @apply antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply tracking-tight;
+  }
+}

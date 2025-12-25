@@ -1,0 +1,14 @@
+{
+  "name": "iship-support-center",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.26.2",
+  "scripts": {
+    "dev": "concurrently \"pnpm --filter web dev\" \"pnpm --filter api start:dev\"",
+    "build": "pnpm --filter web build && pnpm --filter api build",
+    "lint": "pnpm --filter web lint && pnpm --filter api lint"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

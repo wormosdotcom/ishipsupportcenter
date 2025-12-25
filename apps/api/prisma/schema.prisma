@@ -1,0 +1,635 @@
+// Prisma schema for iShip Support Center
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TicketStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  WAITING_ON_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ChannelType {
+  EMAIL
+  WHATSAPP
+  MANUAL
+}
+
+enum MessageType {
+  EMAIL
+  WHATSAPP
+  NOTE
+  SYSTEM
+}
+
+enum Direction {
+  INBOUND
+  OUTBOUND
+  INTERNAL
+}
+
+enum NotificationType {
+  EMAIL
+  WHATSAPP
+  IN_APP
+}
+
+enum Sentiment {
+  CALM
+  NEUTRAL
+  FRUSTRATED
+  ANGRY
+  URGENT
+}
+
+enum KnowledgeFileStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+}
+
+model Org {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users                User[]
+  roles                Role[]
+  permissions          Permission[]
+  rolePermissions      RolePermission[]
+  userRoles            UserRole[]
+  teams                Team[]
+  teamMembers          TeamMember[]
+  customers            Customer[]
+  customerContacts     CustomerContact[]
+  customerMappings     CustomerOrgMap[]
+  tickets              Ticket[]
+  ticketThreads        TicketThread[]
+  ticketMessages       TicketMessage[]
+  ticketStatusHistory  TicketStatusHistory[]
+  assignments          Assignment[]
+  channels             Channel[]
+  emailMessages        EmailMessage[]
+  whatsappMessages     WhatsappMessage[]
+  shifts               Shift[]
+  shiftSlots           ShiftSlot[]
+  agentAvailabilities  AgentAvailability[]
+  slaRecords           SLARecord[]
+  escalationRecords    EscalationRecord[]
+  knowledgeBase        KnowledgeBaseFile[]
+  kbChunks             KBChunk[]
+  aiLogs               AILog[]
+  notifications        Notification[]
+  emailIngestionStates EmailIngestionState[]
+  whatsappSessions     WhatsappSessionState[]
+}
+
+model User {
+  id           String   @id @default(uuid())
+  orgId        String
+  email        String
+  name         String
+  passwordHash String
+  title        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  org            Org                 @relation(fields: [orgId], references: [id])
+  roles          UserRole[]
+  teams          TeamMember[]
+  assignments    Assignment[]
+  createdTickets Ticket[]            @relation("UserCreatedTickets")
+  assignedTickets Ticket[]           @relation("AssignedTickets")
+  messages       TicketMessage[]     @relation("MessageCreator")
+  statusHistory  TicketStatusHistory[]
+  availabilities AgentAvailability[]
+  notifications  Notification[]
+  shiftSlots     ShiftSlot[]
+  escalations    EscalationRecord[]  @relation("EscalatedTo")
+  uploadedFiles  KnowledgeBaseFile[]
+
+  @@unique([orgId, email])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  orgId       String
+  name        String
+  description String?
+
+  org         Org             @relation(fields: [orgId], references: [id])
+  userRoles   UserRole[]
+  permissions RolePermission[]
+
+  @@unique([orgId, name])
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  orgId       String
+  key         String
+  description String?
+
+  org         Org              @relation(fields: [orgId], references: [id])
+  roles       RolePermission[]
+
+  @@unique([orgId, key])
+}
+
+model RolePermission {
+  id            String      @id @default(uuid())
+  orgId         String
+  roleId        String
+  permissionId  String
+
+  org        Org         @relation(fields: [orgId], references: [id])
+  role       Role        @relation(fields: [roleId], references: [id])
+  permission Permission  @relation(fields: [permissionId], references: [id])
+
+  @@unique([roleId, permissionId])
+}
+
+model UserRole {
+  id     String @id @default(uuid())
+  orgId  String
+  userId String
+  roleId String
+
+  org  Org  @relation(fields: [orgId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, roleId])
+  @@index([orgId])
+}
+
+model Team {
+  id          String   @id @default(uuid())
+  orgId       String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  org     Org           @relation(fields: [orgId], references: [id])
+  members TeamMember[]
+
+  @@unique([orgId, name])
+}
+
+model TeamMember {
+  id      String  @id @default(uuid())
+  orgId   String
+  teamId  String
+  userId  String
+  role    String?
+
+  org   Org  @relation(fields: [orgId], references: [id])
+  team  Team @relation(fields: [teamId], references: [id])
+  user  User @relation(fields: [userId], references: [id])
+
+  @@unique([teamId, userId])
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  notes     String?
+  createdAt DateTime @default(now())
+
+  org       Org               @relation(fields: [orgId], references: [id])
+  contacts  CustomerContact[]
+  tickets   Ticket[]
+  mappings  CustomerOrgMap[]
+}
+
+model CustomerContact {
+  id          String      @id @default(uuid())
+  orgId       String
+  customerId  String
+  contactType ChannelType
+  email       String?
+  phone       String?
+  whatsappNumber String?
+  label       String?
+  isPrimary   Boolean     @default(false)
+
+  org      Org       @relation(fields: [orgId], references: [id])
+  customer Customer  @relation(fields: [customerId], references: [id])
+
+  @@index([orgId, customerId])
+  @@unique([orgId, whatsappNumber])
+}
+
+model CustomerOrgMap {
+  id          String   @id @default(uuid())
+  orgId       String
+  customerId  String
+  externalOrg String?
+  label       String?
+  createdAt   DateTime @default(now())
+
+  org      Org      @relation(fields: [orgId], references: [id])
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@unique([orgId, customerId, externalOrg])
+}
+
+model Ticket {
+  id             String       @id @default(uuid())
+  orgId          String
+  customerId     String?
+  channelType    ChannelType
+  subject        String
+  subjectNormalized String?
+  status         TicketStatus @default(NEW)
+  priority       Priority     @default(MEDIUM)
+  severity       Severity     @default(MEDIUM)
+  sentiment      Sentiment?
+  assignedToId   String?
+  createdById    String?
+  firstAssignedAt DateTime?
+  dueAt          DateTime?
+  slaBreachedAt  DateTime?
+  lastEscalatedAt DateTime?
+  forwardedCount Int        @default(0)
+  resolvedAt     DateTime?
+  closedAt       DateTime?
+  closureSummaryInternal String?
+  closureSummaryCustomer String?
+  closureSummaryGeneratedAt DateTime?
+  lastActivityAt DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  org         Org         @relation(fields: [orgId], references: [id])
+  customer    Customer?   @relation(fields: [customerId], references: [id])
+  assignee    User?       @relation("AssignedTickets", fields: [assignedToId], references: [id])
+  creator     User?       @relation("UserCreatedTickets", fields: [createdById], references: [id])
+  threads     TicketThread[]
+  messages    TicketMessage[]
+  statuses    TicketStatusHistory[]
+  assignments Assignment[]
+  slaRecords  SLARecord[]
+  escalations EscalationRecord[]
+  emailMessages EmailMessage[]
+  whatsappMessages WhatsappMessage[]
+  notifications Notification[]
+  aiLogs       AILog[]
+
+  @@index([orgId, status])
+  @@index([orgId, assignedToId])
+  @@index([orgId, lastActivityAt])
+}
+
+model TicketThread {
+  id          String      @id @default(uuid())
+  orgId       String
+  ticketId    String
+  channelType ChannelType
+  title       String?
+  createdAt   DateTime @default(now())
+
+  org      Org      @relation(fields: [orgId], references: [id])
+  ticket   Ticket   @relation(fields: [ticketId], references: [id])
+  messages TicketMessage[]
+  emails   EmailMessage[]
+  whatsapps WhatsappMessage[]
+}
+
+model TicketMessage {
+  id                String       @id @default(uuid())
+  orgId             String
+  ticketId          String
+  threadId          String
+  type              MessageType
+  direction         Direction
+  bodyText          String?
+  bodyHtml          String?
+  emailMessageId    String?
+  whatsappMessageId String?
+  createdById       String?
+  createdAt         DateTime @default(now())
+
+  org        Org           @relation(fields: [orgId], references: [id])
+  ticket     Ticket        @relation(fields: [ticketId], references: [id])
+  thread     TicketThread  @relation(fields: [threadId], references: [id])
+  createdBy  User?         @relation("MessageCreator", fields: [createdById], references: [id])
+  email      EmailMessage? @relation(fields: [emailMessageId], references: [id])
+  whatsapp   WhatsappMessage? @relation(fields: [whatsappMessageId], references: [id])
+  aiLogs     AILog[]
+
+  @@index([ticketId, createdAt])
+}
+
+model TicketStatusHistory {
+  id          String       @id @default(uuid())
+  orgId       String
+  ticketId    String
+  status      TicketStatus
+  changedById String?
+  note        String?
+  createdAt   DateTime @default(now())
+
+  org       Org   @relation(fields: [orgId], references: [id])
+  ticket    Ticket @relation(fields: [ticketId], references: [id])
+  changedBy User?  @relation(fields: [changedById], references: [id])
+}
+
+model Assignment {
+  id         String   @id @default(uuid())
+  orgId      String
+  ticketId   String
+  userId     String
+  assignedAt DateTime @default(now())
+  releasedAt DateTime?
+  reason     String?
+
+  org    Org    @relation(fields: [orgId], references: [id])
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model Channel {
+  id        String      @id @default(uuid())
+  orgId     String
+  type      ChannelType
+  name      String
+  config    Json?
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+  org Org @relation(fields: [orgId], references: [id])
+}
+
+model EmailMessage {
+  id          String     @id @default(uuid())
+  orgId       String
+  ticketId    String?
+  threadId    String?
+  direction   Direction
+  messageId   String
+  inReplyTo   String?
+  references  String?
+  from        String
+  subjectNormalized String?
+  to          String
+  cc          String?
+  subject     String
+  bodyText    String?
+  bodyHtml    String?
+  rawHeaders  Json?
+  attachments Json?
+  receivedAt  DateTime
+  createdAt   DateTime @default(now())
+
+  org     Org     @relation(fields: [orgId], references: [id])
+  ticket  Ticket? @relation(fields: [ticketId], references: [id])
+  thread  TicketThread? @relation(fields: [threadId], references: [id])
+  message TicketMessage[]
+
+  @@unique([orgId, messageId])
+}
+
+model WhatsappMessage {
+  id             String     @id @default(uuid())
+  orgId          String
+  ticketId       String?
+  threadId       String?
+  waMessageId    String
+  chatId         String
+  fromNumber     String
+  toNumber       String?
+  direction      Direction
+  bodyText       String?
+  mediaType      String?
+  mediaUrl       String?
+  timestamp      DateTime   @default(now())
+  rawJson        Json?
+  createdAt      DateTime @default(now())
+
+  org     Org     @relation(fields: [orgId], references: [id])
+  ticket  Ticket? @relation(fields: [ticketId], references: [id])
+  thread  TicketThread? @relation(fields: [threadId], references: [id])
+  message TicketMessage[]
+
+  @@unique([orgId, waMessageId])
+  @@index([orgId, fromNumber, timestamp])
+  @@index([orgId, chatId])
+}
+
+model WhatsappSessionState {
+  id           String   @id @default(uuid())
+  orgId        String
+  status       String
+  lastQr       String?
+  statusAt     DateTime? @default(now())
+  connectedAt  DateTime?
+  restartedAt  DateTime?
+  lastError    String?
+  updatedAt    DateTime @updatedAt
+
+  org Org @relation(fields: [orgId], references: [id])
+
+  @@unique([orgId])
+}
+
+model Shift {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime @default(now())
+
+  org   Org        @relation(fields: [orgId], references: [id])
+  slots ShiftSlot[]
+}
+
+model ShiftSlot {
+  id        String   @id @default(uuid())
+  orgId     String
+  shiftId   String?
+  agentId   String
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  timezone  String   @default("Asia/Kolkata")
+  isActive  Boolean  @default(true)
+
+  org   Org   @relation(fields: [orgId], references: [id])
+  shift Shift? @relation(fields: [shiftId], references: [id])
+  agent User  @relation(fields: [agentId], references: [id])
+
+  @@index([agentId, dayOfWeek, startTime])
+}
+
+model AgentAvailability {
+  id        String   @id @default(uuid())
+  orgId     String
+  userId    String
+  status    String   @default("AVAILABLE")
+  startAt   DateTime
+  endAt     DateTime
+  createdAt DateTime @default(now())
+
+  org  Org  @relation(fields: [orgId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+}
+
+model SLARecord {
+  id         String     @id @default(uuid())
+  orgId      String
+  ticketId   String
+  dueAt      DateTime
+  statusAt   DateTime
+  breached   Boolean   @default(false)
+  resolvedAt DateTime?
+  notes      String?
+
+  org    Org    @relation(fields: [orgId], references: [id])
+  ticket Ticket @relation(fields: [ticketId], references: [id])
+}
+
+model EscalationRecord {
+  id            String   @id @default(uuid())
+  orgId         String
+  ticketId      String
+  escalatedToId String?
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  org          Org    @relation(fields: [orgId], references: [id])
+  ticket       Ticket @relation(fields: [ticketId], references: [id])
+  escalatedTo  User?  @relation("EscalatedTo", fields: [escalatedToId], references: [id])
+}
+
+model AILog {
+  id              String       @id @default(uuid())
+  orgId           String
+  ticketId        String?
+  ticketMessageId String?
+  action          String
+  sentiment       Sentiment?
+  inputJson       Json?
+  outputJson      Json?
+  model           String?
+  createdAt       DateTime @default(now())
+
+  org     Org            @relation(fields: [orgId], references: [id])
+  ticket  Ticket?        @relation(fields: [ticketId], references: [id])
+  message TicketMessage? @relation(fields: [ticketMessageId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  orgId      String
+  actorId    String?
+  entityType String
+  entityId   String
+  action     String
+  summary    String?
+  metaJson   Json?
+  createdAt  DateTime @default(now())
+
+  org    Org   @relation(fields: [orgId], references: [id])
+  actor  User? @relation(fields: [actorId], references: [id])
+
+  @@index([orgId, entityType, entityId])
+}
+
+model KnowledgeBaseFile {
+  id            String   @id @default(uuid())
+  orgId         String
+  fileName      String
+  originalName  String
+  mimeType      String?
+  fileSize      Int?
+  storagePath   String?
+  uploadedById  String?
+  status        KnowledgeFileStatus @default(UPLOADED)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  org      Org   @relation(fields: [orgId], references: [id])
+  chunks   KBChunk[]
+  uploader User? @relation(fields: [uploadedById], references: [id])
+}
+
+model KBChunk {
+  id            String   @id @default(uuid())
+  orgId         String
+  fileId        String
+  chunkIndex    Int
+  contentText   String
+  tokenCount    Int?
+  sourceLabel   String?
+  pageNumber    Int?
+  metaJson      Json?
+  embedding     Unsupported("vector")
+  createdAt     DateTime @default(now())
+
+  org   Org               @relation(fields: [orgId], references: [id])
+  file  KnowledgeBaseFile @relation(fields: [fileId], references: [id])
+
+  @@index([fileId])
+  @@index([orgId])
+}
+
+model EmailIngestionState {
+  id        String   @id @default(uuid())
+  orgId     String
+  mailbox   String
+  lastUid   Int      @default(0)
+  lastRunAt DateTime?
+  lastError String?
+  updatedAt DateTime @updatedAt
+
+  org Org @relation(fields: [orgId], references: [id])
+
+  @@unique([orgId, mailbox])
+}
+
+model Notification {
+  id         String            @id @default(uuid())
+  orgId      String
+  userId     String?
+  ticketId   String?
+  type       NotificationType
+  message    String
+  sentAt     DateTime @default(now())
+  readAt     DateTime?
+  status     String?  @default("SENT")
+  payloadJson Json?
+
+  org    Org    @relation(fields: [orgId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+  ticket Ticket? @relation(fields: [ticketId], references: [id])
+}
